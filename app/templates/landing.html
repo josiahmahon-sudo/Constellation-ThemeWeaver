@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% set minimal_nav = true %}
+{% block title %}Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="landing">
+  <span class="landing-eyebrow">PRODUCT FEEDBACK · INTELLIGENTLY MAPPED</span>
+  <h1 class="landing-headline">
+    See the <span class="text-gradient">constellation</span> in your customer feedback.
+  </h1>
+  <p class="landing-subhead">
+    ThemeWeaver pulls feedback from email, Jira, ADO, spreadsheets, and more —
+    then groups it into ranked product themes so you can see what to build next.
+  </p>
+  <div class="landing-cta">
+    <a href="/onboarding" class="btn btn-primary btn-lg">Get started →</a>
+  </div>
+
+  <div class="landing-pillars">
+    <div class="pillar">
+      <span class="pillar-icon">⌖</span>
+      <div class="pillar-title">Aggregate everything</div>
+      <p class="pillar-text">Plug in ADO, Jira, Aha, Outlook, Teams, custom HTTP sources, or just drop a spreadsheet. Every signal in one place.</p>
+    </div>
+    <div class="pillar">
+      <span class="pillar-icon">✦</span>
+      <div class="pillar-title">Cluster into themes</div>
+      <p class="pillar-text">Claude reads every piece of feedback, extracts the actual ask, and merges similar requests into themes that update over time.</p>
+    </div>
+    <div class="pillar">
+      <span class="pillar-icon">▲</span>
+      <div class="pillar-title">Rank by impact</div>
+      <p class="pillar-text">Each theme gets a RICE score so the top of your dashboard is always what your users care about most.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

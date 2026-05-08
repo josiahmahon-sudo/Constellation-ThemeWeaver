@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Mockup Viewer — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="javascript:history.back()" class="back-link">← Back</a>
+  <h1>Wireframe Mockup</h1>
+  <div class="header-meta">
+    <span class="muted">Generated {{ mockup.created_at.strftime('%b %d, %Y %H:%M') }}</span>
+    <a href="/mockup/{{ mockup.id }}/raw" target="_blank" class="btn btn-ghost btn-sm">Open raw HTML ↗</a>
+  </div>
+</div>
+
+<div class="mockup-fullscreen">
+  <iframe src="/mockup/{{ mockup.id }}/raw"
+          class="mockup-iframe-full"
+          title="Wireframe mockup"
+          sandbox="allow-same-origin"></iframe>
+</div>
+{% endblock %}

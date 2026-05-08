@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>PM Dashboard</h1>
+  <div class="header-meta">
+    {% if recent_runs %}
+      {% set last = recent_runs[0] %}
+      <span class="run-badge run-{{ last.status }}">
+        Last run: {{ last.status }}
+        {% if last.finished_at %}· {{ last.finished_at.strftime('%b %d %H:%M') }}{% endif %}
+      </span>
+    {% endif %}
+  </div>
+</div>
+
+{# ── Defects ──────────────────────────────────────────────────────────────── #}
+<details class="section-card" {% if defects %}open{% endif %}>
+  <summary class="section-header">
+    <span class="section-title">
+      <span class="section-icon">🐛</span> New Defects
+    </span>
+    <span class="section-badge {% if defects %}badge-danger{% else %}badge-empty{% endif %}">
+      {{ defects | length }}
+    </span>
+  </summary>
+
+  <div class="section-body">
+    {% if defects %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID</th><th>Title</th><th>Severity</th><th>State</th><th>Assigned To</th><th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in defects %}
+        <tr class="defect-row severity-{{ d.severity | lower | replace(' ', '-') | replace('/', '-') if d.severity else 'unknown' }}">
+          <td><a href="{{ d.ado_url }}" target="_blank">#{{ d.work_item_id }}</a></td>
+          <td class="defect-title">{{ d.title }}</td>
+          <td>
+            {% if d.severity %}
+            <span class="severity-pill">{{ d.severity }}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td><span class="state-pill">{{ d.state or '—' }}</span></td>
+          <td>{{ d.assigned_to or 'Unassigned' }}</td>
+          <td class="muted">{{ d.created_date.strftime('%b %d') if d.created_date else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="section-empty">No new defects in the past 7 days.</p>
+    {% endif %}
+  </div>
+</details>
+
+{# ── Email Summaries ───────────────────────────────────────────────────────── #}
+{% set needs_response_count = email_summaries | selectattr('needs_response') | list | length %}
+<details class="section-card" {% if email_summaries %}open{% endif %}>
+  <summary class="section-header">
+    <span class="section-title">
+      <span class="section-icon">✉️</span> Email Summaries
+      {% if needs_response_count > 0 %}
+      <span class="response-flag">{{ needs_response_count }} need{{ 's' if needs_response_count == 1 else '' }} response</span>
+      {% endif %}
+    </span>
+    <span class="section-badge {% if email_summaries %}badge-neutral{% else %}badge-empty{% endif %}">
+      {{ email_summaries | length }}
+    </span>
+  </summary>
+
+  <div class="section-body">
+    {% if not graph_configured %}
+    <div class="not-configured">
+      Configure Microsoft Graph credentials in <code>config.yaml</code> to enable email summaries.
+    </div>
+    {% elif not email_summaries %}
+    <p class="section-empty">No emails found in the past 7 days.</p>
+    {% else %}
+    <div class="email-list">
+      {% for e in email_summaries %}
+      <div class="email-item {% if e.needs_response %}email-needs-response{% endif %}">
+        <div class="email-meta">
+          {% if e.needs_response %}
+          <span class="response-badge">↩ Reply needed</span>
+          {% endif %}
+          <span class="email-from">{{ e.from_address or 'Unknown' }}</span>
+          <span class="muted">{{ e.received_at.strftime('%b %d %H:%M') if e.received_at else '' }}</span>
+        </div>
+        <div class="email-subject">{{ e.subject or '(no subject)' }}</div>
+        <div class="email-summary">{{ e.summary or '' }}</div>
+        {% if e.needs_response and e.response_reason %}
+        <div class="email-reason muted">{{ e.response_reason }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</details>
+
+{# ── Teams Summaries ───────────────────────────────────────────────────────── #}
+<details class="section-card" {% if teams_summaries %}open{% endif %}>
+  <summary class="section-header">
+    <span class="section-title">
+      <span class="section-icon">💬</span> Teams Summaries
+    </span>
+    <span class="section-badge {% if teams_summaries %}badge-neutral{% else %}badge-empty{% endif %}">
+      {{ teams_summaries | length }} channel{{ 's' if teams_summaries | length != 1 else '' }}
+    </span>
+  </summary>
+
+  <div class="section-body">
+    {% if not graph_configured %}
+    <div class="not-configured">
+      Configure Microsoft Graph credentials in <code>config.yaml</code> to enable Teams summaries.
+    </div>
+    {% elif not teams_summaries %}
+    <p class="section-empty">No Teams channel summaries available.</p>
+    {% else %}
+    <div class="teams-list">
+      {% for t in teams_summaries %}
+      <div class="teams-item">
+        <div class="teams-channel-header">
+          <span class="teams-channel-name"># {{ t.channel_display_name }}</span>
+          <span class="muted">{{ t.message_count }} message{{ 's' if t.message_count != 1 else '' }}
+            {% if t.period_start %} · {{ t.period_start.strftime('%b %d') }}–{{ t.period_end.strftime('%b %d') if t.period_end else 'now' }}{% endif %}
+          </span>
+        </div>
+        <p class="teams-summary">{{ t.summary }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</details>
+
+{# ── Feature Request Themes ────────────────────────────────────────────────── #}
+<details class="section-card" open>
+  <summary class="section-header">
+    <span class="section-title">
+      <span class="section-icon">⬡</span> Feature Request Themes
+    </span>
+    <span class="section-badge {% if theme_data %}badge-primary{% else %}badge-empty{% endif %}">
+      {{ theme_data | length }}
+    </span>
+  </summary>
+
+  <div class="section-body">
+    {% if not theme_data %}
+    <div class="empty-state">
+      <div class="empty-icon">📭</div>
+      <h2>No themes yet</h2>
+      <p>Click <strong>↻ Run Pipeline</strong> to fetch and analyze feature requests.</p>
+    </div>
+    {% else %}
+    <div class="theme-grid">
+      {% for item in theme_data %}
+      {% set theme = item.theme %}
+      {% set story = item.story %}
+      {% set mockup = item.mockup %}
+      <div class="theme-card priority-{{ theme.priority_signal }}">
+        <div class="card-header">
+          <span class="priority-badge badge-{{ theme.priority_signal }}">{{ theme.priority_signal | upper }}</span>
+          <span class="request-count">{{ theme.request_count }} requests</span>
+          {% if theme.rice_score is not none %}
+          <span class="rice-pill" title="RICE score: ({{ theme.rice_reach }}×{{ theme.rice_impact }}×{{ (theme.rice_confidence*100)|round|int }}%) ÷ {{ theme.rice_effort }}">RICE {{ theme.rice_score }}</span>
+          {% endif %}
+        </div>
+        <h2 class="card-title">
+          <a href="/theme/{{ theme.id }}">{{ theme.title }}</a>
+        </h2>
+        <p class="card-summary">{{ theme.summary or theme.description or '' }}</p>
+        {% if theme.source_breakdown %}
+        <div class="source-pills">
+          {% for source, count in theme.source_breakdown.items() %}
+          <span class="pill pill-{{ source }}">{{ source }}: {{ count }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <div class="card-actions">
+          {% if story and story.ado_work_item_id %}
+            <a href="{{ story.ado_url }}" target="_blank" class="btn btn-success btn-sm">✓ View ADO Story #{{ story.ado_work_item_id }}</a>
+          {% elif story %}
+            <a href="/story/{{ story.id }}/preview" class="btn btn-outline btn-sm">✎ Review &amp; Publish</a>
+          {% else %}
+            <button class="btn btn-outline btn-sm" id="story-btn-{{ theme.id }}" onclick="draftStory({{ theme.id }})">+ Create ADO Story</button>
+          {% endif %}
+          {% if mockup %}
+            <a href="/mockup/{{ mockup.id }}/view" target="_blank" class="btn btn-success btn-sm">✓ View Mockup</a>
+          {% else %}
+            <button class="btn btn-outline btn-sm" id="mockup-btn-{{ theme.id }}" onclick="generateMockup({{ theme.id }})">⬡ Generate Mockup</button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</details>
+
+{# ── Recent Runs ───────────────────────────────────────────────────────────── #}
+{% if recent_runs %}
+<details class="section-card">
+  <summary class="section-header">
+    <span class="section-title"><span class="section-icon">🕐</span> Recent Pipeline Runs</span>
+    <span class="section-badge badge-empty">{{ recent_runs | length }}</span>
+  </summary>
+  <div class="section-body">
+    <table class="runs-table">
+      <thead>
+        <tr><th>Run</th><th>Started</th><th>Status</th><th>Fetched</th><th>Themes</th></tr>
+      </thead>
+      <tbody>
+        {% for run in recent_runs %}
+        <tr>
+          <td>#{{ run.id }}</td>
+          <td>{{ run.started_at.strftime('%b %d %H:%M') if run.started_at else '—' }}</td>
+          <td><span class="run-badge run-{{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ run.raw_fetched }}</td>
+          <td>{{ run.themes_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endif %}
+{% endblock %}

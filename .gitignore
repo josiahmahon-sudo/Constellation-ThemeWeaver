@@ -1,0 +1,29 @@
+# Local secrets — never commit
+.master_key
+config.yaml
+
+# Local data
+data/
+logs/
+*.db
+*.db-journal
+
+# Style references uploaded by the user
+style_refs/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+
+# Editor
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Claude Code per-project settings
+.claude/

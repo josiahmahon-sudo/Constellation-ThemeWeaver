@@ -1,0 +1,64 @@
+anthropic:
+  api_key: "sk-ant-..."
+  model: "claude-sonnet-4-6"
+
+azure_devops:
+  organization: "your-org"
+  project: "your-project"
+  pat_token: "your-pat-token"
+  lookback_days: 7
+  # Area path determines which board the story lands on.
+  # Find it in ADO → Project Settings → Teams → your team → Areas.
+  # Example: "MyProject\\MyTeam"  or just "MyProject" for the root board.
+  area_path: "your-project\\your-team"
+  # Work item type: "User Story" (Agile process) or "Product Backlog Item" (Scrum process)
+  work_item_type: "User Story"
+
+microsoft_graph:
+  tenant_id: "your-tenant-id"
+  client_id: "your-client-id"
+  client_secret: "your-client-secret"
+  outlook_mailbox: "pm@yourcompany.com"
+  outlook_lookback_days: 7
+  teams_channels:
+    - team_id: "your-team-id"
+      channel_id: "your-channel-id"
+      display_name: "Product Feedback"
+
+# Add new HTTP sources here — no code changes needed
+http_connectors:
+  - name: "nps_tracker"
+    display_name: "NPS Tracking Site"
+    enabled: true
+    url: "https://your-nps-tool.internal/api/feedback"
+    method: "GET"
+    headers:
+      Authorization: "Bearer YOUR_TOKEN"
+    params:
+      days: 7
+    response_items_path: "data.results"   # dot-notation path to items array
+    field_map:
+      text: "feedback_text"
+      source_id: "id"
+      created_at: "submitted_at"
+      author: "user_email"
+
+  - name: "feature_portal"
+    display_name: "Feature Request Portal"
+    enabled: true
+    url: "https://your-portal.internal/api/requests"
+    method: "GET"
+    headers:
+      X-Api-Key: "YOUR_API_KEY"
+    params:
+      status: "open"
+      limit: 200
+    response_items_path: "requests"
+    field_map:
+      text: "description"
+      source_id: "request_id"
+      votes: "upvote_count"
+
+server:
+  host: "127.0.0.1"
+  port: 8080

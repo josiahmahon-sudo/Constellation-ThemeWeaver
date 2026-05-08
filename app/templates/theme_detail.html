@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}{{ theme.title }} — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="/" class="back-link">← Dashboard</a>
+  <h1>{{ theme.title }}</h1>
+  <div class="header-meta">
+    <span class="priority-badge badge-{{ theme.priority_signal }}">{{ theme.priority_signal | upper }}</span>
+    <span class="request-count">{{ theme.request_count }} requests</span>
+  </div>
+</div>
+
+{# ── RICE Analysis ──────────────────────────────────────────────────────────── #}
+{% if theme.rice_score is not none %}
+<div class="rice-card">
+  <h3>RICE Prioritization</h3>
+  <div class="rice-grid">
+    <div class="rice-cell">
+      <div class="rice-label">Reach</div>
+      <div class="rice-value">{{ theme.rice_reach | round(1) }}</div>
+      <div class="rice-hint">users (rel. scale)</div>
+    </div>
+    <div class="rice-cell">
+      <div class="rice-label">Impact</div>
+      <div class="rice-value">{{ theme.rice_impact }}</div>
+      <div class="rice-hint">{% if theme.rice_impact >= 2 %}high{% elif theme.rice_impact >= 1 %}medium{% else %}low{% endif %}</div>
+    </div>
+    <div class="rice-cell">
+      <div class="rice-label">Confidence</div>
+      <div class="rice-value">{{ (theme.rice_confidence * 100) | round | int }}%</div>
+      <div class="rice-hint">AI estimate</div>
+    </div>
+    <div class="rice-cell">
+      <div class="rice-label">Effort</div>
+      <div class="rice-value">{{ theme.rice_effort }}</div>
+      <div class="rice-hint">person-weeks</div>
+    </div>
+    <div class="rice-cell rice-score-cell">
+      <div class="rice-label">RICE Score</div>
+      <div class="rice-value rice-score-value">{{ theme.rice_score }}</div>
+      <div class="rice-hint">higher = prioritize</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ── PM Summary ─────────────────────────────────────────────────────────────── #}
+{% if theme.summary %}
+<div class="theme-summary-box">
+  <h3>PM Summary</h3>
+  <p>{{ theme.summary }}</p>
+</div>
+{% endif %}
+
+{# ── Individual Stories ─────────────────────────────────────────────────────── #}
+<div class="stories-section">
+  <div class="stories-header">
+    <h3>Individual Stories
+      {% if story_data %}<span class="muted" style="font-weight:normal;font-size:0.9rem;">({{ story_data | length }})</span>{% endif %}
+    </h3>
+    <button class="btn btn-primary" id="decompose-btn" onclick="decomposeTheme({{ theme.id }})">
+      {% if story_data %}↺ Re-decompose{% else %}⬡ Decompose into Stories{% endif %}
+    </button>
+  </div>
+
+  {% if not story_data %}
+  <div class="empty-state-inline">
+    <p>Click <strong>Decompose into Stories</strong> to have AI break this theme into individual, releasable work items.</p>
+  </div>
+  {% else %}
+  <div class="story-list">
+    {% for item in story_data %}
+    {% set story = item.story %}
+    {% set mockup = item.mockup %}
+    <div class="story-list-item {% if story.ado_work_item_id %}story-published{% endif %}">
+      <div class="story-list-header">
+        <div class="story-list-title">
+          <span class="story-points-pill">{{ story.story_points }}pt</span>
+          <a href="/story/{{ story.id }}/preview" class="story-title-link">{{ story.title }}</a>
+        </div>
+        <div class="story-list-actions">
+          {% if story.ado_work_item_id %}
+            <a href="{{ story.ado_url }}" target="_blank" class="btn btn-success btn-sm">✓ ADO #{{ story.ado_work_item_id }}</a>
+          {% else %}
+            <a href="/story/{{ story.id }}/preview" class="btn btn-outline btn-sm">✎ Review &amp; Publish</a>
+          {% endif %}
+          {% if mockup %}
+            <a href="/mockup/{{ mockup.id }}/view" target="_blank" class="btn btn-success btn-sm">✓ Mockup</a>
+          {% else %}
+            <button class="btn btn-outline btn-sm" id="mockup-btn-{{ story.id }}"
+                    onclick="generateStoryMockup({{ story.id }})">⬡ Mockup</button>
+          {% endif %}
+        </div>
+      </div>
+      {% if story.description %}
+      <div class="story-list-preview">{{ story.description | striptags | truncate(200) }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{# ── Contributing Requests ──────────────────────────────────────────────────── #}
+<section>
+  <h3>Contributing Requests ({{ raw_requests | length }})</h3>
+  {% if not raw_requests %}
+  <p class="muted">No raw requests found.</p>
+  {% else %}
+  <div class="requests-list">
+    {% for req in raw_requests %}
+    <div class="request-item">
+      <div class="request-meta">
+        <span class="pill pill-{{ req.source }}">{{ req.source }}</span>
+        {% if req.author %}<span class="muted">{{ req.author }}</span>{% endif %}
+        {% if req.created_at %}<span class="muted">{{ req.created_at.strftime('%b %d, %Y') }}</span>{% endif %}
+        {% if req.votes %}<span class="muted">▲ {{ req.votes }}</span>{% endif %}
+      </div>
+      <p class="request-text">{{ req.text[:500] }}{% if req.text | length > 500 %}…{% endif %}</p>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function decomposeTheme(themeId) {
+  const btn = document.getElementById("decompose-btn");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Decomposing…';
+
+  try {
+    const res = await fetch(`/decompose-theme/${themeId}`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed");
+    showToast(`Generated ${data.count} stories`, "success");
+    setTimeout(() => location.reload(), 600);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = orig;
+    showToast("Error: " + err.message, "error");
+  }
+}
+
+async function generateStoryMockup(storyId) {
+  const btn = document.getElementById(`mockup-btn-${storyId}`);
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>';
+
+  try {
+    const res = await fetch(`/generate-mockup/story/${storyId}`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed");
+    showToast("Mockup ready!", "success");
+    setTimeout(() => location.reload(), 600);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = orig;
+    showToast("Error: " + err.message, "error");
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Ad-hoc Story — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="/" class="back-link">← Dashboard</a>
+  <h1>Ad-hoc Story Generator</h1>
+</div>
+
+<div class="adhoc-intro">
+  <p>Paste an Aha idea ID or reference number (e.g. <code>OPE-I-123</code> or <code>12345678</code>).
+  The tool will pull in the idea, its comments, and similar suggestions from across your workspace,
+  then generate a ready-to-publish ADO story and mockup.</p>
+</div>
+
+{# ── Lookup form ─────────────────────────────────────────────────────────── #}
+<div class="adhoc-form-card">
+  <div class="adhoc-input-row">
+    <input type="text" id="idea-ref-input" class="form-input adhoc-input"
+           placeholder="e.g. OPE-I-123 or 12345678"
+           autofocus autocomplete="off">
+    <button class="btn btn-primary" id="lookup-btn" onclick="lookupIdea()">
+      Look Up
+    </button>
+  </div>
+</div>
+
+{# ── Results area ────────────────────────────────────────────────────────── #}
+<div id="lookup-results" class="hidden">
+
+  {# Idea card #}
+  <div class="adhoc-idea-card">
+    <div class="adhoc-idea-header">
+      <div>
+        <span id="idea-ref-badge" class="pill pill-aha"></span>
+        <span id="idea-status-badge" class="state-pill"></span>
+      </div>
+      <span id="idea-votes" class="muted"></span>
+    </div>
+    <h2 id="idea-title" class="adhoc-idea-title"></h2>
+    <p id="idea-description" class="adhoc-idea-desc"></p>
+
+    {# Comments #}
+    <div id="comments-section" class="hidden">
+      <h4>Comments (<span id="comments-count"></span>)</h4>
+      <ul id="comments-list" class="adhoc-comments"></ul>
+    </div>
+  </div>
+
+  {# Similar Aha ideas #}
+  <div id="similar-aha-section" class="hidden">
+    <h3>Similar Ideas in Aha Workspace</h3>
+    <div id="similar-aha-list" class="adhoc-similar-list"></div>
+  </div>
+
+  {# Related local feedback #}
+  <div id="related-local-section" class="hidden">
+    <h3>Related Feedback in Constellation ThemeWeaver</h3>
+    <div id="related-local-list" class="adhoc-similar-list"></div>
+  </div>
+
+  {# Generate button #}
+  <div class="adhoc-generate-row">
+    <button class="btn btn-primary btn-lg" id="generate-btn" onclick="createStory()">
+      ⬡ Generate ADO Story &amp; Mockup
+    </button>
+    <span class="form-hint">Creates a story draft you can review and edit before publishing to ADO.</span>
+  </div>
+
+</div>
+
+{# Error banner #}
+<div id="error-banner" class="hidden error-banner"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentIdeaRef = "";
+
+async function lookupIdea() {
+  const input = document.getElementById("idea-ref-input");
+  const ref = input.value.trim();
+  if (!ref) return;
+
+  const btn = document.getElementById("lookup-btn");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Looking up…';
+  document.getElementById("error-banner").classList.add("hidden");
+  document.getElementById("lookup-results").classList.add("hidden");
+
+  try {
+    const fd = new FormData();
+    fd.append("idea_ref", ref);
+    const res = await fetch("/adhoc/lookup", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Lookup failed");
+
+    currentIdeaRef = ref;
+    renderResults(data);
+    document.getElementById("lookup-results").classList.remove("hidden");
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Look Up";
+  }
+}
+
+function renderResults(data) {
+  const idea = data.idea;
+
+  document.getElementById("idea-ref-badge").textContent = idea.reference_num;
+  const statusEl = document.getElementById("idea-status-badge");
+  statusEl.textContent = idea.status || "";
+  statusEl.style.display = idea.status ? "" : "none";
+
+  document.getElementById("idea-votes").textContent =
+    idea.votes ? `▲ ${idea.votes} votes` : "";
+  document.getElementById("idea-title").textContent = idea.title;
+  document.getElementById("idea-description").textContent = idea.description || "";
+
+  // Comments
+  const commSec = document.getElementById("comments-section");
+  if (idea.comments && idea.comments.length) {
+    document.getElementById("comments-count").textContent = idea.comments.length;
+    const ul = document.getElementById("comments-list");
+    ul.innerHTML = "";
+    idea.comments.forEach(c => {
+      const li = document.createElement("li");
+      li.textContent = c;
+      ul.appendChild(li);
+    });
+    commSec.classList.remove("hidden");
+  } else {
+    commSec.classList.add("hidden");
+  }
+
+  // Similar Aha
+  const simSec = document.getElementById("similar-aha-section");
+  const simList = document.getElementById("similar-aha-list");
+  if (data.similar_aha && data.similar_aha.length) {
+    simList.innerHTML = data.similar_aha.map(s => `
+      <div class="adhoc-similar-item">
+        <div class="adhoc-similar-meta">
+          <span class="pill pill-aha">${s.reference_num}</span>
+          ${s.votes ? `<span class="muted">▲ ${s.votes}</span>` : ""}
+          ${s.status ? `<span class="state-pill">${s.status}</span>` : ""}
+        </div>
+        <div class="adhoc-similar-title">
+          ${s.url ? `<a href="${s.url}" target="_blank">${escHtml(s.title)}</a>` : escHtml(s.title)}
+        </div>
+      </div>`).join("");
+    simSec.classList.remove("hidden");
+  } else {
+    simSec.classList.add("hidden");
+  }
+
+  // Related local
+  const locSec = document.getElementById("related-local-section");
+  const locList = document.getElementById("related-local-list");
+  if (data.related_local && data.related_local.length) {
+    locList.innerHTML = data.related_local.map(r => `
+      <div class="adhoc-similar-item">
+        <div class="adhoc-similar-meta">
+          <span class="pill pill-${r.source}">${r.source}</span>
+          ${r.author ? `<span class="muted">${escHtml(r.author)}</span>` : ""}
+          ${r.votes ? `<span class="muted">▲ ${r.votes}</span>` : ""}
+        </div>
+        <div class="adhoc-similar-title">${escHtml(r.text)}</div>
+      </div>`).join("");
+    locSec.classList.remove("hidden");
+  } else {
+    locSec.classList.add("hidden");
+  }
+}
+
+async function createStory() {
+  if (!currentIdeaRef) return;
+
+  const btn = document.getElementById("generate-btn");
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating story…';
+
+  try {
+    const fd = new FormData();
+    fd.append("idea_ref", currentIdeaRef);
+    const res = await fetch("/adhoc/create-story", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed");
+
+    showToast("Story ready! Redirecting to preview…", "success");
+    setTimeout(() => { window.location.href = data.preview_url; }, 700);
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+    showError(err.message);
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById("error-banner");
+  el.textContent = "Error: " + msg;
+  el.classList.remove("hidden");
+}
+
+function escHtml(str) {
+  return (str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Allow Enter key to trigger lookup
+document.getElementById("idea-ref-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") lookupIdea();
+});
+</script>
+{% endblock %}

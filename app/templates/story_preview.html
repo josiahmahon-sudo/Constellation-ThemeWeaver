@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Review Story — {{ theme.title }} — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="/theme/{{ theme.id }}" class="back-link">← {{ theme.title }}</a>
+  <h1>Review &amp; Edit Story</h1>
+  {% if story.ado_work_item_id %}
+  <div class="header-meta">
+    <span class="run-badge run-success">Published — Work Item #{{ story.ado_work_item_id }}</span>
+    <a href="{{ story.ado_url }}" target="_blank" class="btn btn-success btn-sm">Open in ADO ↗</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if story.ado_work_item_id %}
+<div class="info-banner">
+  This story has already been published to ADO. You can view it there, but edits here won't sync back.
+</div>
+{% endif %}
+
+<form id="story-form" method="POST" action="/story/{{ story.id }}/publish">
+  <div class="form-card">
+
+    <div class="form-group">
+      <label for="title">Title</label>
+      <input type="text" id="title" name="title" class="form-input"
+             value="{{ story.title }}" {% if story.ado_work_item_id %}readonly{% endif %} required>
+      <p class="form-hint">Should follow "As a [user], I want [feature] so that [benefit]"</p>
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" class="form-textarea" rows="8"
+                {% if story.ado_work_item_id %}readonly{% endif %}>{{ story.description or '' }}</textarea>
+      <p class="form-hint">HTML is supported (rendered in ADO as-is)</p>
+    </div>
+
+    <div class="form-group">
+      <label for="acceptance_criteria">Acceptance Criteria</label>
+      <textarea id="acceptance_criteria" name="acceptance_criteria" class="form-textarea" rows="8"
+                {% if story.ado_work_item_id %}readonly{% endif %}>{{ story.acceptance_criteria or '' }}</textarea>
+    </div>
+
+    <div class="form-group form-group-inline">
+      <div>
+        <label for="story_points">Story Points</label>
+        <select id="story_points" name="story_points" class="form-select"
+                {% if story.ado_work_item_id %}disabled{% endif %}>
+          {% for pts in [1, 2, 3, 5, 8, 13, 21] %}
+          <option value="{{ pts }}" {% if story.story_points == pts %}selected{% endif %}>{{ pts }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    {% if not story.ado_work_item_id %}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary" id="publish-btn">
+        Publish to ADO
+      </button>
+      <button type="button" class="btn btn-outline" id="mockup-btn"
+              onclick="generateMockup({{ story.id }})">
+        ⬡ Generate Mockup
+      </button>
+      <span class="form-hint" style="align-self:center;">
+        This will create a work item in Azure DevOps. You can edit above before publishing.
+      </span>
+    </div>
+    {% else %}
+    <div class="form-actions">
+      <button type="button" class="btn btn-outline" id="mockup-btn"
+              onclick="generateMockup({{ story.id }})">
+        ⬡ Generate Mockup
+      </button>
+    </div>
+    {% endif %}
+
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+{% if not story.ado_work_item_id %}
+document.getElementById("story-form").addEventListener("submit", async function(e) {
+  e.preventDefault();
+  const btn = document.getElementById("publish-btn");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Publishing…';
+
+  const fd = new FormData(this);
+  try {
+    const res = await fetch(this.action, { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed");
+
+    if (data.ado_url) {
+      showToast("Published! Opening work item…", "success");
+      setTimeout(() => { window.location.href = data.ado_url; }, 800);
+    } else {
+      showToast(data.message || "Saved (ADO not configured)", "success");
+      btn.textContent = "Saved";
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = orig;
+    showToast("Error: " + err.message, "error");
+  }
+});
+{% endif %}
+
+async function generateMockup(storyId) {
+  const btn = document.getElementById("mockup-btn");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Generating…';
+
+  try {
+    const res = await fetch(`/generate-mockup/story/${storyId}`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed");
+    showToast("Mockup ready!", "success");
+    setTimeout(() => { window.location.href = `/mockup/${data.mockup_id}/view`; }, 600);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = orig;
+    showToast("Error: " + err.message, "error");
+  }
+}
+</script>
+{% endblock %}

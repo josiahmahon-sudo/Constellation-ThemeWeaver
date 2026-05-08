@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Constellation ThemeWeaver{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css?v=cosmic1">
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="nav-logo">✦</span>
+      <a href="/" class="nav-title">Constellation <span class="text-gradient">ThemeWeaver</span></a>
+    </div>
+    {% if not minimal_nav %}
+    <div class="nav-actions">
+      <button id="run-pipeline-btn" class="btn btn-primary btn-sm" onclick="runPipeline()">
+        ↻ Run Pipeline
+      </button>
+      <a href="/upload" class="btn btn-ghost btn-sm">Upload</a>
+      <a href="/adhoc" class="btn btn-ghost btn-sm">Ad-hoc</a>
+      <a href="/settings" class="btn btn-ghost btn-sm">Settings</a>
+    </div>
+    {% endif %}
+  </nav>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

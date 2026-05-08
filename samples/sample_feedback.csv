@@ -1,0 +1,33 @@
+id,customer_email,comment,submitted_at,upvotes
+FB-1001,sarah.chen@acmecorp.com,"PDF export takes 30+ seconds for our larger reports — sometimes it just times out completely. We export 5-10 reports a day so this is a real pain.",2026-03-12,14
+FB-1002,michael.t@northbridge.io,"Dashboard widgets don't remember my filter selections after I refresh the page. I have to re-pick the date range every single time.",2026-03-13,9
+FB-1003,priya.r@dealertrack.net,"Please add a dark mode! Staring at the bright white interface all day is killing my eyes.",2026-03-14,42
+FB-1004,jordan.lee@summitauto.com,"Mobile app crashes when I tap on customer history while I'm on a spotty 4G connection. Happens probably 3-4 times a week.",2026-03-15,11
+FB-1005,emily.watson@finestmotors.com,"I would LOVE bulk-edit on invoice line items. Right now I have to click into each line one at a time which is mind-numbing for big invoices.",2026-03-15,28
+FB-1006,david.park@autobrokers.co,"Notifications fire twice for every new ticket — really annoying when you're trying to triage. The duplicate ones come about 2 seconds after the first.",2026-03-16,17
+FB-1007,jenna.mor@dealersgroup.org,"Need keyboard shortcuts. Power users like me would save tons of time. Even basic ones like Cmd+S to save, Esc to close modals, J/K to nav lists.",2026-03-17,21
+FB-1008,carlos.r@premiermotor.io,"Search is too slow when I have 50k+ records. It often takes 15+ seconds to come back with results.",2026-03-18,19
+FB-1009,sophia.k@vintageautoworks.com,"Salesforce integration would be huge for us. We currently double-enter every lead between your tool and SF.",2026-03-19,33
+FB-1010,nathan.b@coastalmotors.net,"The export to Excel is missing some columns that show on the screen — specifically the calculated margin column. Workaround is annoying.",2026-03-20,7
+FB-1011,olivia.zhang@autocityusa.com,"Dark mode please — everyone on my team has been asking. Even Jira and Slack have it.",2026-03-21,38
+FB-1012,marcus.j@fairwayauto.com,"Bulk-archive on closed tickets would save my support team probably 10 min per day. Right now we click each one individually.",2026-03-22,16
+FB-1013,rachel.h@drivelinepartners.com,"Mobile app is unusable in the parts warehouse where wifi is spotty. Crashes constantly when offline.",2026-03-22,13
+FB-1014,terrence.w@autoexcel.io,"PDF exports of monthly reports are slow as molasses. Anything over 8 pages and I might as well grab coffee.",2026-03-23,11
+FB-1015,grace.l@eclipsemotors.net,"Calendar view for service appointments would be a game-changer. Right now we use a spreadsheet alongside your tool.",2026-03-24,24
+FB-1016,brendan.s@summitmotors.co,"I get a duplicate notification email every single time someone updates a deal. Inbox is a nightmare.",2026-03-25,18
+FB-1017,maya.p@horizondealers.com,"The keyboard shortcut for save (Cmd+S) actually saves the WEB PAGE instead of the form. Please intercept that.",2026-03-26,8
+FB-1018,kyle.j@truepathauto.io,"Search suggestions take forever to load on slow networks. Should at minimum show what I typed even before suggestions come back.",2026-03-27,6
+FB-1019,natalie.f@dealercentral.com,"Slack notifications when a high-priority ticket comes in — please. We use Slack for everything else.",2026-03-28,29
+FB-1020,trevor.b@motorlinkpro.net,"Would pay for a HubSpot integration. We use HubSpot for all our customer outreach and the data silos are killing us.",2026-03-29,15
+FB-1021,jasmine.r@quickdrivedealers.com,"Reporting dashboards need a way to save my custom filter views. Right now I rebuild them every morning.",2026-03-30,22
+FB-1022,oliver.t@pacificauto.io,"On Android, scrolling through long lists is super janky. iPhone seems fine.",2026-03-31,5
+FB-1023,abby.k@drivewise-inc.com,"Reports take 45+ seconds to generate when I include all our locations. Used to be instant a year ago.",2026-04-01,12
+FB-1024,ryan.h@dealermarkethub.com,"I keep getting two emails for every comment. Something in the notification engine is double-firing.",2026-04-02,14
+FB-1025,leah.m@modernmotors.net,"Could we get a bulk-import for customer records? CSV upload would do the trick. We onboard 200+ new customers a month.",2026-04-03,20
+FB-1026,jonathan.p@autobridge.io,"Long-overdue request: dark mode. Several of us prefer working at night.",2026-04-04,31
+FB-1027,catherine.b@regaldealers.com,"Service calendar — please. We track 60+ appointments a week and have to use Google Calendar separately.",2026-04-05,17
+FB-1028,daniel.k@oceansidedealers.net,"Field mapping on inbound API webhooks would save me a ton of glue code. Most other tools support this.",2026-04-06,9
+FB-1029,heather.w@autopulse.io,"Notifications work, but they pile up because there's no way to mark all as read in one click.",2026-04-07,11
+FB-1030,paolo.s@drivewayauto.com,"Power users need keyboard nav — j/k to move, enter to open, e to edit. This is table-stakes for any list-heavy tool.",2026-04-08,13
+FB-1031,monica.r@auto-edge.io,"Search performance is brutal during morning rush. I've timed it at 18 seconds for a basic name lookup.",2026-04-09,16
+FB-1032,fernando.l@vantagedealers.net,"Mobile app keeps logging me out every couple hours. Enterprise SSO with longer session would be amazing.",2026-04-10,8

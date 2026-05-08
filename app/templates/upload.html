@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}Upload Spreadsheet — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="/" class="back-link">← Dashboard</a>
+  <h1>Upload Spreadsheet</h1>
+</div>
+
+<section class="settings-section">
+  <p class="settings-desc">
+    Drop a CSV or XLSX of feedback. Map which column has the text, then import.
+    Rows become RawRequests just like any other source — they flow through the same
+    extraction → clustering → theme pipeline.
+  </p>
+
+  <div id="step-pick" class="upload-step">
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" id="file-input" accept=".csv,.xlsx" style="display:none">
+      <div class="upload-prompt" onclick="document.getElementById('file-input').click()">
+        <span class="upload-icon">⬆</span>
+        <span>Click to select a CSV or XLSX</span>
+        <span class="form-hint">or drag and drop here · max 25 MB</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="step-map" class="upload-step hidden">
+    <h3 id="map-title"></h3>
+    <p class="muted" id="map-subtitle"></p>
+
+    <div class="form-row">
+      <label class="form-label">Source label *</label>
+      <input type="text" id="source-label" class="form-input" value="customer_feedback" placeholder="customer_feedback">
+      <small class="form-hint">Used as <code>spreadsheet:&lt;label&gt;</code> on the dashboard. Letters/numbers/underscores.</small>
+    </div>
+
+    <h4 class="map-section-heading">Column mapping</h4>
+    <p class="form-hint">Pick which spreadsheet column maps to each field. Only "Text" is required.</p>
+
+    <div id="mapping-fields"></div>
+
+    <h4 class="map-section-heading">Preview (first rows)</h4>
+    <div class="preview-table-wrap">
+      <table id="preview-table" class="preview-table"></table>
+    </div>
+
+    <div class="dialog-footer">
+      <button class="btn btn-ghost" onclick="resetUpload()">Choose a different file</button>
+      <button class="btn btn-primary" onclick="doImport()" id="import-btn">Import</button>
+    </div>
+  </div>
+
+  <div id="step-done" class="upload-step hidden">
+    <div class="test-result test-ok" id="done-msg"></div>
+    <div class="dialog-footer">
+      <button class="btn btn-ghost" onclick="resetUpload()">Upload another file</button>
+      <a class="btn btn-primary" href="/">Back to dashboard</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let UPLOAD_FILE = null;
+let HEADERS = [];
+
+const TARGET_FIELDS = [
+  {key: "text",       label: "Text *",     required: true,  hint: "The feedback content."},
+  {key: "source_id",  label: "Source ID",  required: false, hint: "Unique row ID (for de-dup). Auto-generated if blank."},
+  {key: "created_at", label: "Created at", required: false, hint: "When the feedback was written."},
+  {key: "author",     label: "Author",     required: false, hint: "Who wrote it (email, name)."},
+  {key: "votes",      label: "Votes",      required: false, hint: "Numeric — gets factored into RICE reach."},
+];
+
+const fileInput = document.getElementById("file-input");
+const zone = document.getElementById("upload-zone");
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("dragover"); });
+zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+zone.addEventListener("drop", e => {
+  e.preventDefault();
+  zone.classList.remove("dragover");
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+async function handleFile(f) {
+  UPLOAD_FILE = f;
+  const fd = new FormData();
+  fd.append("file", f);
+  showToast("Parsing file…");
+  const res = await fetch("/api/spreadsheet/preview", {method: "POST", body: fd});
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast("Parse error: " + (err.detail || res.status), "error");
+    return;
+  }
+  const data = await res.json();
+  HEADERS = data.headers;
+  document.getElementById("map-title").textContent = data.filename;
+  document.getElementById("map-subtitle").textContent =
+    `${data.total_rows} data rows · ${data.headers.length} columns`;
+  renderMapping(data.headers);
+  renderPreview(data.headers, data.preview_rows);
+  showStep("step-map");
+}
+
+function renderMapping(headers) {
+  const root = document.getElementById("mapping-fields");
+  const guesses = guessMapping(headers);
+  root.innerHTML = TARGET_FIELDS.map(t => {
+    const opts = ['<option value="">— none —</option>']
+      .concat(headers.map(h => {
+        const sel = guesses[t.key] === h ? " selected" : "";
+        return `<option value="${escapeHtml(h)}"${sel}>${escapeHtml(h)}</option>`;
+      })).join("");
+    return `<div class="form-row">
+      <label class="form-label">${escapeHtml(t.label)}</label>
+      <select class="form-input" data-target="${t.key}"${t.required ? " required" : ""}>${opts}</select>
+      <small class="form-hint">${escapeHtml(t.hint)}</small>
+    </div>`;
+  }).join("");
+}
+
+function guessMapping(headers) {
+  const out = {};
+  const lower = headers.map(h => h.toLowerCase());
+  function find(...candidates) {
+    for (const c of candidates) {
+      const i = lower.findIndex(h => h.includes(c));
+      if (i >= 0) return headers[i];
+    }
+    return null;
+  }
+  out.text       = find("comment", "feedback", "text", "description", "message", "body");
+  out.source_id  = find("id", "ticket", "row_id");
+  out.created_at = find("created", "date", "timestamp", "submitted");
+  out.author     = find("user", "author", "email", "name", "customer");
+  out.votes      = find("votes", "upvote", "score", "count");
+  return out;
+}
+
+function renderPreview(headers, rows) {
+  const t = document.getElementById("preview-table");
+  let html = "<thead><tr>" + headers.map(h => `<th>${escapeHtml(h)}</th>`).join("") + "</tr></thead><tbody>";
+  for (const r of rows) {
+    html += "<tr>" + headers.map(h => `<td>${escapeHtml(String(r[h] ?? "").slice(0, 120))}</td>`).join("") + "</tr>";
+  }
+  html += "</tbody>";
+  t.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function showStep(id) {
+  document.querySelectorAll(".upload-step").forEach(el => el.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+}
+
+async function doImport() {
+  const mapping = {};
+  document.querySelectorAll('#mapping-fields select[data-target]').forEach(sel => {
+    if (sel.value) mapping[sel.dataset.target] = sel.value;
+  });
+  if (!mapping.text) { showToast("Pick a Text column first", "error"); return; }
+  const sourceLabel = document.getElementById("source-label").value.trim() || "spreadsheet";
+
+  const fd = new FormData();
+  fd.append("file", UPLOAD_FILE);
+  fd.append("mapping_json", JSON.stringify(mapping));
+  fd.append("source_label", sourceLabel);
+
+  const btn = document.getElementById("import-btn");
+  btn.disabled = true; btn.textContent = "Importing…";
+  const res = await fetch("/api/spreadsheet/import", {method: "POST", body: fd});
+  btn.disabled = false; btn.textContent = "Import";
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast("Import failed: " + (err.detail || res.status), "error");
+    return;
+  }
+  const data = await res.json();
+  document.getElementById("done-msg").innerHTML =
+    `✓ Imported <strong>${data.imported}</strong> rows as <code>${escapeHtml(data.source)}</code>.` +
+    (data.skipped_duplicates ? ` Skipped ${data.skipped_duplicates} already-imported rows.` : "") +
+    (data.skipped_empty_text ? ` Skipped ${data.skipped_empty_text} rows with empty text.` : "") +
+    `<br><small class="muted">Run the pipeline from the dashboard to extract feature requests and merge into themes.</small>`;
+  showStep("step-done");
+}
+
+function resetUpload() {
+  UPLOAD_FILE = null;
+  fileInput.value = "";
+  showStep("step-pick");
+}
+</script>
+{% endblock %}

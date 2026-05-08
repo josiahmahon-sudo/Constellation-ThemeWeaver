@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% set minimal_nav = true %}
+{% block title %}Get started — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="wizard-shell">
+  <div class="wizard-progress" id="wiz-progress"></div>
+
+  <div class="wizard-card">
+    <!-- Step 1: Anthropic key -->
+    <div class="wizard-step" data-step="1">
+      <h2>Bring your Anthropic key</h2>
+      <p class="lead">
+        ThemeWeaver uses Claude to read feedback, extract feature requests, and group them into themes.
+        You'll need an API key from
+        <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> — they give you one free on signup.
+      </p>
+      <div class="form-row">
+        <label class="form-label">Anthropic API key</label>
+        <input type="password" id="anth-key" class="form-input" placeholder="sk-ant-…" autocomplete="off">
+        <small class="form-hint">Stored encrypted on this machine. Never sent anywhere except api.anthropic.com.</small>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Model</label>
+        <select id="anth-model" class="form-input">
+          <option value="claude-sonnet-4-6" selected>claude-sonnet-4-6 (recommended)</option>
+          <option value="claude-opus-4-7">claude-opus-4-7 (slower, smarter)</option>
+          <option value="claude-haiku-4-5">claude-haiku-4-5 (cheapest)</option>
+        </select>
+      </div>
+      <div class="wizard-footer">
+        <span></span>
+        <button class="btn btn-primary" onclick="saveAnthropicAndAdvance()">Continue →</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Source picker -->
+    <div class="wizard-step hidden" data-step="2">
+      <h2>Pick your sources</h2>
+      <p class="lead">
+        Where does your customer feedback live? Pick anything you have — you can always add more later
+        from Settings.
+      </p>
+      <div class="source-picker" id="source-picker"></div>
+      <div class="wizard-footer">
+        <button class="btn btn-ghost" onclick="goStep(1)">← Back</button>
+        <div>
+          <button class="btn btn-ghost" onclick="goStep(4)">Skip for now</button>
+          <button class="btn btn-primary" onclick="advanceFromPick()">Continue →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Configure each picked source -->
+    <div class="wizard-step hidden" data-step="3">
+      <h2>Configure your sources</h2>
+      <p class="lead">
+        Fill in credentials for each one. Click "Test" to verify before moving on.
+        Required fields are marked with *.
+      </p>
+      <div class="wizard-config-stack" id="config-stack"></div>
+      <div class="wizard-footer">
+        <button class="btn btn-ghost" onclick="goStep(2)">← Back</button>
+        <button class="btn btn-primary" onclick="saveAllConfiguredAndAdvance()">Save and continue →</button>
+      </div>
+    </div>
+
+    <!-- Step 4: Done -->
+    <div class="wizard-step hidden" data-step="4">
+      <h2>You're all set ✨</h2>
+      <p class="lead">
+        ThemeWeaver is configured. From here you can run the pipeline to ingest feedback,
+        upload a spreadsheet, or add more sources later from Settings.
+      </p>
+      <div class="form-row" style="margin-top:1.5rem">
+        <a href="/" class="btn btn-primary btn-lg">Go to dashboard →</a>
+      </div>
+      <div style="margin-top:1rem">
+        <a href="/upload" class="btn btn-ghost">Upload a spreadsheet</a>
+        <a href="/settings" class="btn btn-ghost">Go to settings</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TOTAL_STEPS = 4;
+let CURRENT_STEP = 1;
+let SCHEMAS = {};
+let SELECTED_TYPES = new Set();
+
+function renderProgress() {
+  const root = document.getElementById("wiz-progress");
+  let html = "";
+  for (let i = 1; i <= TOTAL_STEPS; i++) {
+    const cls = i === CURRENT_STEP ? "active" : (i < CURRENT_STEP ? "done" : "");
+    html += `<div class="wizard-step-dot ${cls}">${i < CURRENT_STEP ? "✓" : i}</div>`;
+    if (i < TOTAL_STEPS) html += `<div class="wizard-step-line ${i < CURRENT_STEP ? "done" : ""}"></div>`;
+  }
+  root.innerHTML = html;
+}
+
+function goStep(n) {
+  CURRENT_STEP = n;
+  document.querySelectorAll(".wizard-step").forEach(el => {
+    el.classList.toggle("hidden", parseInt(el.dataset.step) !== n);
+  });
+  renderProgress();
+  if (n === 2) renderSourcePicker();
+  if (n === 3) renderConfigForms();
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
+
+async function loadSchemas() {
+  const r = await fetch("/api/settings/schemas");
+  SCHEMAS = await r.json();
+}
+
+async function saveAnthropicAndAdvance() {
+  const key = document.getElementById("anth-key").value.trim();
+  if (!key) { showToast("Paste your Anthropic key to continue.", "error"); return; }
+  const model = document.getElementById("anth-model").value;
+  const res = await fetch("/api/settings/anthropic", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({api_key: key, model}),
+  });
+  if (!res.ok) { showToast("Save failed. Try again.", "error"); return; }
+  showToast("Anthropic key saved", "success");
+  await loadSchemas();
+  goStep(2);
+}
+
+function renderSourcePicker() {
+  const root = document.getElementById("source-picker");
+  // Add a static "Spreadsheet" pick that just routes them to /upload after setup
+  const all = {
+    ...SCHEMAS,
+    spreadsheet: {label: "Spreadsheet upload", description: "Drop a CSV/XLSX. No setup needed — handle it after the wizard."},
+  };
+  root.innerHTML = Object.entries(all).map(([t, s]) => {
+    const sel = SELECTED_TYPES.has(t) ? "selected" : "";
+    return `<div class="source-pick ${sel}" data-type="${t}" onclick="toggleSource('${t}')">
+      <div class="source-pick-name">${escapeHtml(s.label)}</div>
+      <div class="source-pick-desc">${escapeHtml(s.description || "")}</div>
+    </div>`;
+  }).join("");
+}
+
+function toggleSource(t) {
+  if (SELECTED_TYPES.has(t)) SELECTED_TYPES.delete(t);
+  else SELECTED_TYPES.add(t);
+  renderSourcePicker();
+}
+
+function advanceFromPick() {
+  // Spreadsheet doesn't get a config step — strip it
+  const needsConfig = [...SELECTED_TYPES].filter(t => t !== "spreadsheet");
+  if (!needsConfig.length) {
+    goStep(4);
+    return;
+  }
+  goStep(3);
+}
+
+function renderConfigForms() {
+  const root = document.getElementById("config-stack");
+  const types = [...SELECTED_TYPES].filter(t => t !== "spreadsheet");
+  if (!types.length) { root.innerHTML = '<p class="muted">Nothing to configure.</p>'; return; }
+  root.innerHTML = types.map(t => {
+    const s = SCHEMAS[t];
+    const fields = s.fields.map(f => renderField(t, f)).join("");
+    return `<div class="wizard-config-card" data-type="${t}">
+      <h3>${escapeHtml(s.label)}</h3>
+      <p class="muted" style="margin-bottom:.8rem">${escapeHtml(s.description)}</p>
+      <div class="form-row">
+        <label class="form-label">Display name</label>
+        <input type="text" id="cfg-${t}-name" class="form-input" value="${escapeHtml(s.label)}">
+      </div>
+      ${fields}
+      <div class="dialog-footer" style="border:none;padding-top:.5rem">
+        <span class="muted" id="test-${t}"></span>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="testConfigInline('${t}')">Test connection</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function renderField(t, f) {
+  const id = `cfg-${t}-${f.key}`;
+  const hint = f.help ? `<small class="form-hint">${escapeHtml(f.help)}</small>` : "";
+  const required = f.required ? ' required' : '';
+  const v = f.default ?? "";
+  let inp;
+  if (f.kind === "password") {
+    inp = `<input type="password" id="${id}" class="form-input" autocomplete="off"${required}>`;
+  } else if (f.kind === "textarea") {
+    inp = `<textarea id="${id}" class="form-input" rows="3"${required}>${escapeHtml(v)}</textarea>`;
+  } else if (f.kind === "list") {
+    inp = `<textarea id="${id}" class="form-input" rows="2" placeholder="One per line">${escapeHtml((Array.isArray(v) ? v.join("\n") : v))}</textarea>`;
+  } else if (f.kind === "json") {
+    const text = (v && typeof v === "object") ? JSON.stringify(v, null, 2) : (v || "");
+    inp = `<textarea id="${id}" class="form-input form-mono" rows="3">${escapeHtml(text)}</textarea>`;
+  } else if (f.kind === "checkbox") {
+    return `<div class="form-row"><label class="form-checkbox-row"><input type="checkbox" id="${id}"${v ? " checked" : ""}> ${escapeHtml(f.label)}</label>${hint}</div>`;
+  } else if (f.kind === "select") {
+    const opts = (f.options || []).map(o => `<option value="${escapeHtml(o)}"${o === v ? " selected" : ""}>${escapeHtml(o)}</option>`).join("");
+    inp = `<select id="${id}" class="form-input">${opts}</select>`;
+  } else if (f.kind === "number") {
+    inp = `<input type="number" id="${id}" class="form-input" value="${escapeHtml(v ?? "")}"${required}>`;
+  } else {
+    inp = `<input type="text" id="${id}" class="form-input" value="${escapeHtml(v ?? "")}"${required}>`;
+  }
+  return `<div class="form-row"><label class="form-label" for="${id}">${escapeHtml(f.label)}${f.required ? " *" : ""}</label>${inp}${hint}</div>`;
+}
+
+function readConfig(t) {
+  const s = SCHEMAS[t];
+  const cfg = {};
+  for (const f of s.fields) {
+    const el = document.getElementById(`cfg-${t}-${f.key}`);
+    if (!el) continue;
+    if (f.kind === "checkbox") cfg[f.key] = el.checked;
+    else if (f.kind === "list") {
+      const text = el.value.trim();
+      cfg[f.key] = text ? text.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
+    }
+    else if (f.kind === "json") {
+      const text = el.value.trim();
+      if (!text) cfg[f.key] = (f.default && typeof f.default === "object") ? f.default : {};
+      else { try { cfg[f.key] = JSON.parse(text); } catch (e) { throw new Error(`${f.label}: invalid JSON`); } }
+    }
+    else if (f.kind === "number") cfg[f.key] = el.value === "" ? null : Number(el.value);
+    else cfg[f.key] = el.value;
+  }
+  return cfg;
+}
+
+async function testConfigInline(t) {
+  let cfg;
+  try { cfg = readConfig(t); } catch (e) { showToast(e.message, "error"); return; }
+  const out = document.getElementById(`test-${t}`);
+  out.textContent = "Testing…"; out.className = "muted";
+  const res = await fetch("/api/settings/connectors/test", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({type: t, config: cfg}),
+  });
+  const data = await res.json();
+  out.className = data.ok ? "test-ok" : "test-fail";
+  out.style.padding = ".25rem .5rem"; out.style.borderRadius = "4px"; out.style.fontSize = ".85rem";
+  out.textContent = (data.ok ? "✓ " : "✗ ") + data.message;
+}
+
+async function saveAllConfiguredAndAdvance() {
+  const types = [...SELECTED_TYPES].filter(t => t !== "spreadsheet");
+  for (const t of types) {
+    let cfg;
+    try { cfg = readConfig(t); } catch (e) { showToast(`${SCHEMAS[t].label}: ${e.message}`, "error"); return; }
+    const name = document.getElementById(`cfg-${t}-name`).value.trim() || SCHEMAS[t].label;
+    const res = await fetch("/api/settings/connectors", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({type: t, name, enabled: true, config: cfg}),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(`${SCHEMAS[t].label}: ${err.detail || res.status}`, "error");
+      return;
+    }
+  }
+  showToast(`Saved ${types.length} source${types.length === 1 ? "" : "s"}`, "success");
+  goStep(4);
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+renderProgress();
+loadSchemas();
+</script>
+{% endblock %}

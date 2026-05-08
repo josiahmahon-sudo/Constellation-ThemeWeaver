@@ -1,0 +1,428 @@
+{% extends "base.html" %}
+{% block title %}Settings — Constellation ThemeWeaver{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <a href="/" class="back-link">← Dashboard</a>
+  <h1>Settings</h1>
+</div>
+
+<section class="settings-section">
+  <h2>Anthropic API Key</h2>
+  <p class="settings-desc">
+    Required. Bring your own key — get one at console.anthropic.com. Stored encrypted
+    locally; never sent anywhere except api.anthropic.com.
+  </p>
+  <div class="form-row">
+    <label class="form-label">API key</label>
+    <input type="password" id="anthropic-key" class="form-input" placeholder="sk-ant-…" autocomplete="off">
+    <small class="form-hint" id="anthropic-key-status"></small>
+  </div>
+  <div class="form-row">
+    <label class="form-label">Model</label>
+    <select id="anthropic-model" class="form-input">
+      <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+      <option value="claude-opus-4-7">claude-opus-4-7</option>
+      <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+    </select>
+  </div>
+  <button class="btn btn-primary" onclick="saveAnthropic()">Save</button>
+</section>
+
+<section class="settings-section">
+  <h2>Data Sources <button class="btn btn-primary btn-sm" style="float:right" onclick="openAddConnector()">+ Add Source</button></h2>
+  <p class="settings-desc">
+    Configure where ThemeWeaver pulls feedback from. Add as many as you need.
+  </p>
+  <div id="connectors-list">
+    <p class="muted">Loading…</p>
+  </div>
+</section>
+
+<dialog id="connector-dialog" class="connector-dialog">
+  <form id="connector-form" onsubmit="saveConnectorForm(event)">
+    <div class="dialog-header">
+      <h3 id="dialog-title">Add Source</h3>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="closeConnectorDialog()">✕</button>
+    </div>
+    <div id="dialog-type-picker" class="form-row">
+      <label class="form-label">Source type</label>
+      <select id="dialog-type" class="form-input" onchange="renderConnectorFormFields()">
+        <option value="">— pick a type —</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Name (display)</label>
+      <input type="text" id="dialog-name" class="form-input" placeholder="My ADO project">
+    </div>
+    <div id="dialog-fields"></div>
+    <div class="form-row">
+      <label class="form-checkbox-row">
+        <input type="checkbox" id="dialog-enabled" checked> Enabled
+      </label>
+    </div>
+    <div id="dialog-test-result" class="test-result hidden"></div>
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-ghost" onclick="testDraftConnector()">Test connection</button>
+      <button type="button" class="btn btn-ghost" onclick="closeConnectorDialog()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<section class="settings-section">
+  <h2>Mockup Style References</h2>
+  <p class="settings-desc">
+    Upload screenshots of your existing software. Claude will study them and match the visual style
+    when generating any wireframe mockup. PNG, JPG, GIF, or WebP — max 5 MB each.
+  </p>
+
+  <div class="upload-zone" id="upload-zone">
+    <input type="file" id="file-input" accept=".png,.jpg,.jpeg,.gif,.webp" multiple style="display:none">
+    <div class="upload-prompt" onclick="document.getElementById('file-input').click()">
+      <span class="upload-icon">⬆</span>
+      <span>Click to upload screenshots</span>
+      <span class="form-hint">or drag and drop here</span>
+    </div>
+  </div>
+
+  {% if style_refs %}
+  <div class="style-refs-grid" id="style-refs-grid">
+    {% for fname in style_refs %}
+    <div class="style-ref-card" id="ref-{{ loop.index }}">
+      <img src="/style-ref-image/{{ fname }}" alt="{{ fname }}" class="style-ref-img">
+      <div class="style-ref-meta">
+        <span class="style-ref-name" title="{{ fname }}">{{ fname }}</span>
+        <button class="btn btn-ghost btn-sm" onclick="deleteStyleRef('{{ fname }}', 'ref-{{ loop.index }}')">✕</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div id="style-refs-grid" class="style-refs-grid"></div>
+  <p id="no-refs-msg" class="muted" style="margin-top:1rem;">
+    No style references uploaded yet. Mockups will use a generic wireframe style.
+  </p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const fileInput = document.getElementById("file-input");
+const grid = document.getElementById("style-refs-grid");
+
+fileInput.addEventListener("change", async () => {
+  for (const file of fileInput.files) {
+    await uploadFile(file);
+  }
+  fileInput.value = "";
+});
+
+// Drag-and-drop
+const zone = document.getElementById("upload-zone");
+zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("dragover"); });
+zone.addEventListener("dragleave", () => zone.classList.remove("dragover"));
+zone.addEventListener("drop", async e => {
+  e.preventDefault();
+  zone.classList.remove("dragover");
+  for (const file of e.dataTransfer.files) {
+    await uploadFile(file);
+  }
+});
+
+async function uploadFile(file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const res = await fetch("/upload-style-ref", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+
+    // Add thumbnail to grid
+    const idx = Date.now();
+    const card = document.createElement("div");
+    card.className = "style-ref-card";
+    card.id = `ref-dyn-${idx}`;
+    card.innerHTML = `
+      <img src="/style-ref-image/${data.filename}" alt="${data.filename}" class="style-ref-img">
+      <div class="style-ref-meta">
+        <span class="style-ref-name" title="${data.filename}">${data.filename}</span>
+        <button class="btn btn-ghost btn-sm" onclick="deleteStyleRef('${data.filename}', 'ref-dyn-${idx}')">✕</button>
+      </div>`;
+    grid.appendChild(card);
+
+    const noMsg = document.getElementById("no-refs-msg");
+    if (noMsg) noMsg.remove();
+    showToast(`Uploaded ${data.filename}`, "success");
+  } catch (err) {
+    showToast("Upload error: " + err.message, "error");
+  }
+}
+
+async function deleteStyleRef(filename, cardId) {
+  try {
+    const res = await fetch(`/delete-style-ref/${encodeURIComponent(filename)}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Delete failed");
+    document.getElementById(cardId)?.remove();
+    showToast(`Removed ${filename}`);
+  } catch (err) {
+    showToast("Error: " + err.message, "error");
+  }
+}
+
+// ── Anthropic & Connectors UI ────────────────────────────────────────────────
+
+let SCHEMAS = {};
+let EDITING_ID = null;
+
+async function loadSettings() {
+  const [anth, schemas, conns] = await Promise.all([
+    fetch("/api/settings/anthropic").then(r => r.json()),
+    fetch("/api/settings/schemas").then(r => r.json()),
+    fetch("/api/settings/connectors").then(r => r.json()),
+  ]);
+  SCHEMAS = schemas;
+  document.getElementById("anthropic-model").value = anth.model;
+  document.getElementById("anthropic-key-status").textContent =
+    anth.api_key_set ? `Saved (${anth.api_key_preview}). Type a new key to replace.` : "No key saved yet.";
+  // Populate type picker
+  const typeSel = document.getElementById("dialog-type");
+  typeSel.innerHTML = '<option value="">— pick a type —</option>' +
+    Object.entries(SCHEMAS).map(([t, s]) => `<option value="${t}">${escapeHtml(s.label)}</option>`).join("");
+  renderConnectors(conns);
+}
+
+function renderConnectors(conns) {
+  const root = document.getElementById("connectors-list");
+  if (!conns.length) {
+    root.innerHTML = '<p class="muted">No data sources yet. Click "+ Add Source" to start.</p>';
+    return;
+  }
+  root.innerHTML = conns.map(c => {
+    const schema = SCHEMAS[c.type];
+    const typeLabel = schema ? schema.label : c.type;
+    return `
+      <div class="connector-card" data-id="${c.id}">
+        <div class="connector-card-header">
+          <div>
+            <span class="connector-name">${escapeHtml(c.name)}</span>
+            <span class="connector-type-badge">${escapeHtml(typeLabel)}</span>
+            ${c.enabled ? '' : '<span class="connector-disabled-badge">disabled</span>'}
+          </div>
+          <div class="connector-actions">
+            <button class="btn btn-ghost btn-sm" onclick="testConnectorById(${c.id})">Test</button>
+            <button class="btn btn-ghost btn-sm" onclick="toggleConnector(${c.id}, ${!c.enabled})">${c.enabled ? "Disable" : "Enable"}</button>
+            <button class="btn btn-ghost btn-sm" onclick="editConnector(${c.id})">Edit</button>
+            <button class="btn btn-ghost btn-sm" onclick="deleteConnectorRow(${c.id})">Delete</button>
+          </div>
+        </div>
+        <div class="connector-test-result hidden" id="test-${c.id}"></div>
+      </div>`;
+  }).join("");
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+async function saveAnthropic() {
+  const key = document.getElementById("anthropic-key").value.trim();
+  const model = document.getElementById("anthropic-model").value;
+  const res = await fetch("/api/settings/anthropic", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({api_key: key, model}),
+  });
+  if (res.ok) {
+    showToast("Anthropic settings saved", "success");
+    document.getElementById("anthropic-key").value = "";
+    loadSettings();
+  } else {
+    showToast("Save failed", "error");
+  }
+}
+
+function openAddConnector() {
+  EDITING_ID = null;
+  document.getElementById("dialog-title").textContent = "Add Source";
+  document.getElementById("dialog-type").value = "";
+  document.getElementById("dialog-type").disabled = false;
+  document.getElementById("dialog-name").value = "";
+  document.getElementById("dialog-enabled").checked = true;
+  document.getElementById("dialog-fields").innerHTML = "";
+  document.getElementById("dialog-test-result").classList.add("hidden");
+  document.getElementById("connector-dialog").showModal();
+}
+
+async function editConnector(id) {
+  const conns = await fetch("/api/settings/connectors").then(r => r.json());
+  const c = conns.find(x => x.id === id);
+  if (!c) return;
+  EDITING_ID = id;
+  document.getElementById("dialog-title").textContent = "Edit Source";
+  document.getElementById("dialog-type").value = c.type;
+  document.getElementById("dialog-type").disabled = true;
+  document.getElementById("dialog-name").value = c.name;
+  document.getElementById("dialog-enabled").checked = c.enabled;
+  document.getElementById("dialog-test-result").classList.add("hidden");
+  renderConnectorFormFields(c.config);
+  document.getElementById("connector-dialog").showModal();
+}
+
+function closeConnectorDialog() {
+  document.getElementById("connector-dialog").close();
+}
+
+function renderConnectorFormFields(existingConfig = null) {
+  const t = document.getElementById("dialog-type").value;
+  const root = document.getElementById("dialog-fields");
+  if (!t) { root.innerHTML = ""; return; }
+  const schema = SCHEMAS[t];
+  root.innerHTML = `<p class="settings-desc">${escapeHtml(schema.description)}</p>` +
+    schema.fields.map(f => renderField(f, existingConfig?.[f.key])).join("");
+}
+
+function renderField(f, currentValue) {
+  const id = `f-${f.key}`;
+  const hint = f.help ? `<small class="form-hint">${escapeHtml(f.help)}</small>` : "";
+  const required = f.required ? ' required' : '';
+  let inputHtml = "";
+  const v = currentValue ?? f.default;
+  if (f.kind === "password") {
+    const placeholder = currentValue === "***" ? "(leave blank to keep saved value)" : "";
+    inputHtml = `<input type="password" id="${id}" class="form-input" placeholder="${placeholder}" autocomplete="off"${required}>`;
+  } else if (f.kind === "textarea") {
+    inputHtml = `<textarea id="${id}" class="form-input" rows="3"${required}>${escapeHtml(v ?? "")}</textarea>`;
+  } else if (f.kind === "list") {
+    const text = Array.isArray(v) ? v.join("\n") : (v || "");
+    inputHtml = `<textarea id="${id}" class="form-input" rows="3" placeholder="One per line">${escapeHtml(text)}</textarea>`;
+  } else if (f.kind === "json") {
+    const text = (v && typeof v === "object") ? JSON.stringify(v, null, 2) : (v || "");
+    inputHtml = `<textarea id="${id}" class="form-input form-mono" rows="4">${escapeHtml(text)}</textarea>`;
+  } else if (f.kind === "checkbox") {
+    inputHtml = `<label class="form-checkbox-row"><input type="checkbox" id="${id}"${v ? ' checked' : ''}> ${escapeHtml(f.label)}</label>`;
+    return `<div class="form-row">${inputHtml}${hint}</div>`;
+  } else if (f.kind === "select") {
+    const opts = (f.options || []).map(o => `<option value="${escapeHtml(o)}"${o === v ? ' selected' : ''}>${escapeHtml(o)}</option>`).join("");
+    inputHtml = `<select id="${id}" class="form-input">${opts}</select>`;
+  } else if (f.kind === "number") {
+    inputHtml = `<input type="number" id="${id}" class="form-input" value="${escapeHtml(v ?? "")}"${required}>`;
+  } else {
+    inputHtml = `<input type="text" id="${id}" class="form-input" value="${escapeHtml(v ?? "")}"${required}>`;
+  }
+  return `<div class="form-row"><label class="form-label" for="${id}">${escapeHtml(f.label)}${f.required ? ' *' : ''}</label>${inputHtml}${hint}</div>`;
+}
+
+function readDialogConfig() {
+  const t = document.getElementById("dialog-type").value;
+  if (!t) return null;
+  const schema = SCHEMAS[t];
+  const cfg = {};
+  for (const f of schema.fields) {
+    const el = document.getElementById(`f-${f.key}`);
+    if (!el) continue;
+    if (f.kind === "checkbox") {
+      cfg[f.key] = el.checked;
+    } else if (f.kind === "list") {
+      const text = el.value.trim();
+      cfg[f.key] = text ? text.split(/\r?\n/).map(s => s.trim()).filter(Boolean) : [];
+    } else if (f.kind === "json") {
+      const text = el.value.trim();
+      if (!text) { cfg[f.key] = (f.default && typeof f.default === "object") ? f.default : {}; }
+      else {
+        try { cfg[f.key] = JSON.parse(text); }
+        catch (e) { throw new Error(`${f.label}: invalid JSON`); }
+      }
+    } else if (f.kind === "number") {
+      cfg[f.key] = el.value === "" ? null : Number(el.value);
+    } else if (f.kind === "password") {
+      const v = el.value.trim();
+      // Empty on edit means "keep existing" → send sentinel
+      cfg[f.key] = v === "" && EDITING_ID ? "***" : v;
+    } else {
+      cfg[f.key] = el.value;
+    }
+  }
+  return cfg;
+}
+
+async function saveConnectorForm(ev) {
+  ev.preventDefault();
+  const t = document.getElementById("dialog-type").value;
+  if (!t) { showToast("Pick a type", "error"); return; }
+  let cfg;
+  try { cfg = readDialogConfig(); } catch (e) { showToast(e.message, "error"); return; }
+  const body = {
+    type: t,
+    name: document.getElementById("dialog-name").value.trim() || SCHEMAS[t].label,
+    enabled: document.getElementById("dialog-enabled").checked,
+    config: cfg,
+  };
+  const url = EDITING_ID ? `/api/settings/connectors/${EDITING_ID}` : "/api/settings/connectors";
+  const method = EDITING_ID ? "PUT" : "POST";
+  const res = await fetch(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (res.ok) {
+    showToast(EDITING_ID ? "Source updated" : "Source added", "success");
+    closeConnectorDialog();
+    loadSettings();
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast("Save failed: " + (err.detail || res.status), "error");
+  }
+}
+
+async function testDraftConnector() {
+  const t = document.getElementById("dialog-type").value;
+  if (!t) { showToast("Pick a type first", "error"); return; }
+  let cfg;
+  try { cfg = readDialogConfig(); } catch (e) { showToast(e.message, "error"); return; }
+  const body = {type: t, config: cfg};
+  if (EDITING_ID) body.connector_id = EDITING_ID;
+  const root = document.getElementById("dialog-test-result");
+  root.classList.remove("hidden");
+  root.className = "test-result";
+  root.textContent = "Testing…";
+  const res = await fetch("/api/settings/connectors/test", {method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body)});
+  const data = await res.json();
+  root.className = "test-result " + (data.ok ? "test-ok" : "test-fail");
+  root.textContent = (data.ok ? "✓ " : "✗ ") + data.message + (data.detail ? ` — ${data.detail}` : "");
+}
+
+async function testConnectorById(id) {
+  const root = document.getElementById(`test-${id}`);
+  root.classList.remove("hidden");
+  root.className = "connector-test-result";
+  root.textContent = "Testing…";
+  const res = await fetch(`/api/settings/connectors/${id}/test`, {method: "POST"});
+  const data = await res.json();
+  root.className = "connector-test-result " + (data.ok ? "test-ok" : "test-fail");
+  root.textContent = (data.ok ? "✓ " : "✗ ") + data.message + (data.detail ? ` — ${data.detail}` : "");
+}
+
+async function toggleConnector(id, newEnabled) {
+  const conns = await fetch("/api/settings/connectors").then(r => r.json());
+  const c = conns.find(x => x.id === id);
+  if (!c) return;
+  // Send only the toggle change; keep secrets via *** sentinel for those fields
+  const cfg = {};
+  const schema = SCHEMAS[c.type];
+  for (const f of schema.fields) {
+    cfg[f.key] = (f.kind === "password") ? "***" : (c.config[f.key] ?? f.default);
+  }
+  await fetch(`/api/settings/connectors/${id}`, {
+    method: "PUT", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({type: c.type, name: c.name, enabled: newEnabled, config: cfg}),
+  });
+  loadSettings();
+}
+
+async function deleteConnectorRow(id) {
+  if (!confirm("Delete this source? Existing imported feedback stays in the DB.")) return;
+  await fetch(`/api/settings/connectors/${id}`, {method: "DELETE"});
+  showToast("Source removed");
+  loadSettings();
+}
+
+loadSettings();
+</script>
+{% endblock %}
